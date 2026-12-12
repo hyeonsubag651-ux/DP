@@ -75,7 +75,8 @@ textarea.form-control{resize:vertical;min-height:120px;}
 </head>
 <body>
 
-<div id="login-screen">
+<div id="loading-screen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;color:var(--sub-text)">로그인 상태 확인 중...</div>
+<div id="login-screen" style="display:none">
   <h1>⚡ 커뮤니티</h1>
   <p style="color:var(--sub-text)">구글 계정으로 로그인하고 이용하세요.</p>
   <button class="btn-google" id="login-btn" onclick="googleLogin()">G&nbsp; Google로 로그인</button>
@@ -298,7 +299,7 @@ textarea.form-control{resize:vertical;min-height:120px;}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut }
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where, orderBy,
   onSnapshot, getDocs, serverTimestamp, increment, writeBatch }
@@ -329,6 +330,7 @@ const sd = d => d.data({serverTimestamps:'estimate'});
 const configMissing = firebaseConfig.apiKey.startsWith('PASTE');
 let app, auth, db;
 if (!configMissing) { app = initializeApp(firebaseConfig); auth = getAuth(app); db = getFirestore(app); }
+async function keepLogin() { try { await setPersistence(auth, browserLocalPersistence); } catch (e) { try { await setPersistence(auth, browserSessionPersistence); } catch (e2) {} } }
 
 /* ---------- 상태 ---------- */
 let me = null, amAdmin = false;
@@ -344,6 +346,7 @@ let autoSaveTimer = null;
 /* ---------- 로그인 ---------- */
 window.googleLogin = async () => {
   $('login-msg').textContent = '';
+  await keepLogin();
   try { await signInWithPopup(auth, new GoogleAuthProvider()); }
   catch (e) {
     if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
@@ -358,9 +361,11 @@ window.doLogout = () => signOut(auth);
 if (configMissing) {
   $('login-msg').textContent = '아직 Firebase 설정값이 입력되지 않았습니다.\n파일 안의 firebaseConfig 부분을 채워 주세요.';
   $('login-btn').disabled = true;
+  $('loading-screen').style.display = 'none'; $('login-screen').style.display = 'flex';
 } else {
   onAuthStateChanged(auth, async user => {
     cleanup();
+    $('loading-screen').style.display = 'none';
     if (!user) { $('app-container').style.display = 'none'; $('maintenance-overlay').style.display = 'none'; $('login-screen').style.display = 'flex'; return; }
     try { await startApp(user); }
     catch (e) { console.error(e); $('login-screen').style.display = 'flex'; $('login-msg').textContent = '시작 중 오류: ' + e.message + '\n(Firestore 규칙을 게시했는지 확인하세요)'; }
